@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prompt Manager</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3291/3291695.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        #sidebar { transition: transform 0.3s ease-in-out; transform: translateX(-100%); z-index: 100; }
+        #sidebar.active { transform: translateX(0); }
+        @media (min-width: 768px) { #sidebar { transform: translateX(0); } }
+    </style>
+</head>
+<body class="bg-gray-100 flex h-screen overflow-hidden">
+
+    <aside id="sidebar" class="fixed inset-y-0 left-0 w-80 bg-white shadow-2xl border-r flex flex-col">
+        <div class="px-6 py-4 font-bold border-b text-gray-700 flex justify-between items-center">
+            プロンプト一覧
+            <button id="closeBtn" class="md:hidden text-lg p-2">✕</button>
+        </div>
+        <div class="p-4 border-b">
+            <button onclick="exportData()" class="w-full bg-gray-500 text-white text-xs py-1 rounded mb-1">データを保存(エクスポート)</button>
+            <input type="file" id="importFile" class="hidden" onchange="importData(event)">
+            <button onclick="document.getElementById('importFile').click()" class="w-full bg-gray-500 text-white text-xs py-1 rounded">データを読み込む(インポート)</button>
+        </div>
+        <div id="listContainer" class="p-4 flex-1 overflow-y-auto space-y-3"></div>
+    </aside>
+
+    <main class="flex-1 flex flex-col h-full overflow-hidden">
+        <header class="bg-white p-4 flex items-center justify-between shadow-sm relative z-50">
+            <div class="flex items-center gap-2">
+                <button id="openBtn" class="text-2xl md:hidden">☰</button>
+                <a href="https://notebooklm.google.com/" target="_blank" class="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded border border-blue-200">Notebook</a>
+            </div>
+            <a href="https://chatgpt.com/" target="_blank" class="bg-green-600 text-white px-4 py-1 rounded-full text-xs font-bold">ChatGPT</a>
+            <a href="https://gemini.google.com/" target="_blank" class="bg-black text-white px-3 py-1 rounded-full text-xs font-bold">Gemini</a>
+        </header>
+
+        <div class="p-6 overflow-y-auto flex-1">
+            <div class="bg-white p-6 rounded-xl shadow-lg max-w-2xl mx-auto">
+                <input type="hidden" id="editIndex" value="-1">
+                <input type="text" id="title" placeholder="タイトル" class="w-full p-3 mb-2 border rounded">
+                <input type="text" id="tag" placeholder="タグ名" class="w-full p-3 mb-2 border rounded">
+                <input type="color" id="color" class="w-full h-10 mb-4 cursor-pointer" value="#2563eb">
+                <textarea id="content" placeholder="プロンプト本文" class="w-full p-3 mb-4 border rounded h-32"></textarea>
+                <button id="saveBtn" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold">保存する</button>
+            </div>
+        </div>
+    </main>
+
+<script>
+    const sidebar = document.getElementById('sidebar');
+    document.getElementById('openBtn').addEventListener('click', () => sidebar.classList.add('active'));
+    document.getElementById('closeBtn').addEventListener('click', () => sidebar.classList.remove('active'));
+
+    let prompts = JSON.parse(localStorage.getItem('myPrompts') || '[]');
+
+    document.getElementById('saveBtn').addEventListener('click', () => {
+        const index = document.getElementById('editIndex').value;
+        const p = {
+            title: document.getElementById('title').value,
+            tag: document.getElementById('tag').value || '未分類',
+            color: document.getElementById('color').value,
+            content: document.getElementById('content').value
+        };
+        if (!p.title || !p.content) return alert("入力してください");
+        if (index == -1) prompts.push(p); else prompts[index] = p;
+        localStorage.setItem('myPrompts', JSON.stringify(prompts));
+        window.location.reload();
+    });
+
+    // --- データ共有機能 ---
+    function exportData() {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(prompts));
+        const downloadAnchorNode = document.createElement('a');
+        downloadAnchorNode.setAttribute("href", dataStr);
+        downloadAnchorNode.setAttribute("download", "prompts.json");
+        document.body.appendChild(downloadAnchorNode);
+        downloadAnchorNode.click();
+        downloadAnchorNode.remove();
+    }
+
+    function importData(event) {
+        const file = event.target.files[0];
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            prompts = JSON.parse(e.target.result);
+            localStorage.setItem('myPrompts', JSON.stringify(prompts));
+            window.location.reload();
+        };
+        reader.readAsText(file);
+    }
+
+    // --- その他機能 ---
+    function renderSidebar() {
+        const container = document.getElementById('listContainer');
+        container.innerHTML = prompts.map((p, i) => `
+            <div class="bg-white border rounded-lg p-3" style="border-left: 6px solid ${p.color}">
+                <div class="font-bold text-gray-800 mb-2">${p.title}</div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="copyData(${i})" class="bg-green-600 text-white text-[10px] py-1 rounded">コピー</button>
+                    <button onclick="editPrompt(${i})" class="bg-blue-600 text-white text-[10px] py-1 rounded">編集</button>
+                    <button onclick="deletePrompt(${i})" class="bg-red-600 text-white text-[10px] py-1 rounded">削除</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function copyData(i) {
+        navigator.clipboard.writeText(prompts[i].content).then(() => alert('コピーしました！'));
+    }
+
+    function editPrompt(i) {
+        const p = prompts[i];
+        document.getElementById('editIndex').value = i;
+        document.getElementById('title').value = p.title;
+        document.getElementById('tag').value = p.tag;
+        document.getElementById('color').value = p.color;
+        document.getElementById('content').value = p.content;
+        window.scrollTo({top: 0, behavior: 'smooth'});
+    }
+
+    function deletePrompt(i) {
+        if (confirm('削除しますか？')) {
+            prompts.splice(i, 1);
+            localStorage.setItem('myPrompts', JSON.stringify(prompts));
+            window.location.reload();
+        }
+    }
+
+    renderSidebar();
+</script>
+</body>
+</html>
